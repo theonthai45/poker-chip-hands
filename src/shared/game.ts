@@ -667,3 +667,28 @@ export function settlements(rows: LedgerRow[]): { from: string; to: string; amou
   }
   return out;
 }
+
+const signed = (cents: number) => (cents > 0 ? `+${money(cents)}` : money(cents));
+
+/**
+ * The final tally as plain text for a group chat: a ranked leaderboard, then
+ * one line per payment. No markup, so it reads the same in WhatsApp and Telegram.
+ */
+export function resultsText(s: GameState): string {
+  const rows = ledger(s).sort((a, b) => b.net - a.net);
+  const pays = settlements(rows);
+  const medals = ['🥇', '🥈', '🥉'];
+  const lines = [`🃏 Poker results · game ${s.code}`, '', '🏆 Leaderboard'];
+  rows.forEach((r, i) => {
+    // Medals are for players who finished ahead; everyone else just gets their place.
+    const medal = r.net > 0 && medals[i] ? `${medals[i]} ` : '';
+    lines.push(`${i + 1}. ${medal}${r.name}: ${signed(r.net)}`);
+  });
+  lines.push('', '💸 Who pays who');
+  if (pays.length === 0) lines.push('Everyone is even. Nobody owes anything.');
+  for (const p of pays) lines.push(`${p.from} pays ${p.to} ${money(p.amount)}`);
+  const pot = rows.reduce((a, r) => a + r.buyIn, 0);
+  const hands = s.settings.mode === 'strict' ? ` · ${s.handCount} hand${s.handCount === 1 ? '' : 's'}` : '';
+  lines.push('', `${rows.length} players · ${money(pot)} bought in${hands}`);
+  return lines.join('\n');
+}
