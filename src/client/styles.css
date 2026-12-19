@@ -83,8 +83,8 @@ input {
 .summary { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .preview { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
-.list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--panel); border-radius: 12px; }
+.list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.list li { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--panel); border-radius: 12px; }
 .list li.highlight { outline: 2px solid var(--gold); }
 .tag { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.12); color: var(--muted); }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #666; margin-right: 6px; flex: none; }
@@ -103,9 +103,9 @@ input {
 .host-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .host-info .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .host-ctl { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.host-ctl .money-input input { width: 62px; }
+.host-ctl .money-input input { width: 56px; padding: 6px; }
 .host-ctl .icon-btn { padding: 8px 6px; }
-.host-ctl .icon-btn.more { font-size: 22px; line-height: 1; font-weight: 800; color: var(--text); min-width: 32px; }
+.host-ctl .icon-btn.more { font-size: 22px; line-height: 1; font-weight: 800; color: var(--text); min-width: 28px; padding: 8px 2px; }
 .host-more { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .host-send { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .host-send select { font: inherit; color: var(--text); background: rgba(0, 0, 0, 0.3); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 38px; max-width: 100%; }
@@ -121,10 +121,41 @@ input {
 /* settings sheet */
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 .sheet {
-  width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto; background: var(--panel-solid);
-  border-radius: 20px 20px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  width: 100%; max-width: 540px; max-height: 88vh; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--panel-solid);
+  border-radius: 22px 22px 0 0; padding: 0 20px calc(28px + env(safe-area-inset-bottom));
   animation: up 0.2s ease-out;
 }
+/* Title bar stays put while the content scrolls, with the close button always in the top right. */
+.sheet-head {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 -20px 4px; padding: 16px 16px 12px 20px; background: var(--panel-solid); border-bottom: 1px solid var(--line); border-radius: 22px 22px 0 0;
+}
+.sheet-head h2 { margin: 0; font-size: 22px; }
+.sheet-close {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.1); color: var(--text);
+  font: 600 16px/1 system-ui, sans-serif; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+}
+.sheet-close:active { transform: scale(0.94); background: rgba(255, 255, 255, 0.2); }
+/* One rhythm for everything inside a menu: sections 18px apart, no stray margins. */
+.sheet-body { display: flex; flex-direction: column; gap: 18px; padding-top: 14px; }
+.sheet-body > * { margin-top: 0; margin-bottom: 0; }
+.sheet-body .field { margin: 0; gap: 8px; }
+.sheet-body .field > span:first-child { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+.sheet-body .field small { line-height: 1.45; }
+.sheet-body h3 { margin: 4px 0 -8px; }
+.sheet-body p { line-height: 1.45; }
+.sheet-body .row2 { margin: 0; gap: 12px; }
+.sheet-body .list { gap: 8px; }
+.sheet-body .list li { padding: 12px; gap: 10px; }
+.sheet-body .ledger { margin: 0; }
+.sheet-body .ledger th, .sheet-body .ledger td { padding: 12px 8px; }
+.sheet-body .log li { padding: 10px 2px; }
+.sheet-body .hands { margin: 0; gap: 10px; }
+.sheet-body .hands li { padding: 14px; }
+.sheet-body .tips { gap: 8px; }
+.sheet-body .seg button { min-height: 44px; }
+.sheet-body .denom-row { padding: 10px 0; gap: 10px; }
+.sheet-body .host-more { gap: 10px; padding-top: 12px; margin-top: 2px; }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
 .seg { display: grid; grid-template-columns: 1fr 1fr; background: rgba(0, 0, 0, 0.3); border-radius: 12px; padding: 4px; }
 .seg button { min-height: 42px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: inherit; font-weight: 600; }
@@ -189,7 +220,6 @@ input {
 .info-btn:active { transform: scale(0.94); }
 
 /* poker hand guide */
-.sheet-head { display: flex; justify-content: space-between; align-items: center; }
 .hands { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .hands li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; background: var(--panel); border-radius: 12px; }
 .hand-no { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--gold); color: #2a1d00; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
@@ -275,12 +305,12 @@ input {
 
 .felt { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 0 16px; min-height: 0; overflow-y: auto; }
 .scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
-.pot { text-align: center; width: 100%; flex: 1; min-height: 96px; display: flex; flex-direction: column; }
+.pot { text-align: center; width: 100%; flex: 1; min-height: 88px; display: flex; flex-direction: column; }
 /* Between hands the empty pot folds away to make room for the summary. */
 .pot.idle { flex: none; min-height: 0; }
 .pot.idle .pile-area { flex: none; min-height: 0; height: 0; }
 .pot.idle .pot-counts, .pot.idle .pot-total { display: none; }
-.pile-area { flex: 1; min-height: 38px; max-height: 210px; display: flex; gap: 14px; justify-content: center; align-items: flex-end; }
+.pile-area { flex: 1; min-height: 30px; max-height: 210px; display: flex; gap: 14px; justify-content: center; align-items: flex-end; }
 .pot-counts { display: flex; gap: 14px; justify-content: center; font-size: 13px; font-weight: 600; min-height: 20px; position: relative; z-index: 6; }
 .pot-counts i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; border: 1px solid rgba(255, 255, 255, 0.5); vertical-align: -1px; }
 .stack-space { width: calc(var(--chip) * 2.45); height: calc(var(--chip) * 3.65); }
@@ -314,15 +344,35 @@ input {
 
 /* seating order */
 .seat-arrows { display: inline-flex; flex-direction: column; align-items: center; flex: none; margin: -6px 0; }
-.seat-btn { background: none; border: 0; color: var(--text); font-size: 16px; line-height: 1; padding: 8px 14px; cursor: pointer; border-radius: 8px; }
+.seat-btn { background: none; border: 0; color: var(--text); font-size: 16px; line-height: 1; padding: 8px 10px; cursor: pointer; border-radius: 8px; }
 .seat-btn:disabled { opacity: 0.2; }
 .seat-btn:active:not(:disabled) { background: rgba(255, 255, 255, 0.15); }
 .seat-no { font-size: 12px; font-weight: 800; color: var(--gold); min-width: 20px; text-align: center; }
 .seat-note { margin: -4px 0 8px; }
 .tray-chips { display: flex; align-items: flex-end; transition: transform 0.18s ease-out; }
 .tray-chip { transition: transform 0.1s; }
-.tray-label { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
-.tray.filled:not(.locked) .tray-label .muted { animation: nudge 1.4s ease-in-out infinite; }
+/* Running total of the bet area, and whether it is enough to call or raise. */
+.tray.bet-ok { border-color: #6fdc8c; background: rgba(111, 220, 140, 0.09); }
+.tray.bet-short { border-color: #f0a04b; background: rgba(240, 160, 75, 0.09); }
+.bet-need { font-size: 15px; color: var(--gold); text-align: center; }
+.bet-line { display: flex; align-items: center; justify-content: center; gap: 2px 8px; flex-wrap: nowrap; max-width: 100%; white-space: nowrap; }
+.my-total { white-space: nowrap; }
+.bet-amt { font-size: 20px; font-weight: 800; color: var(--text); line-height: 1.1; white-space: nowrap; }
+.bet-amt small { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 5px; }
+.bet-status { font-size: 13px; font-weight: 700; color: var(--muted); padding: 2px 9px; border-radius: 999px; text-align: center; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 480px) { .bet-flick { display: none; } }
+.tray.bet-ok .bet-status { background: rgba(111, 220, 140, 0.2); color: #9af3b2; }
+.tray.bet-short .bet-status { background: rgba(240, 160, 75, 0.22); color: #ffcf9c; }
+.tray.bet-ok .bet-amt { color: #9af3b2; }
+.tray.bet-short .bet-amt { color: #ffcf9c; }
+.bet-flick { font-weight: 600; opacity: 0.85; }
+/* The progress bar rides along the bottom edge of the bet area, so it costs no height. */
+.tray { position: relative; }
+.bet-bar { position: absolute; left: 14px; right: 14px; bottom: 5px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); }
+.tray.filled.bet-ok, .tray.filled.bet-short { padding-bottom: 14px; }
+.bet-bar i { display: block; height: 100%; border-radius: 3px; background: #f0a04b; transition: width 0.15s ease-out; }
+.tray.bet-ok .bet-bar i { background: #6fdc8c; }
+.bet-bar em { position: absolute; top: -3px; width: 2px; height: 11px; margin-left: -1px; border-radius: 1px; background: #fff; opacity: 0.75; }
 @keyframes nudge { 50% { transform: translateY(-3px); color: var(--gold); } }
 
 .my-stacks { display: flex; justify-content: space-around; align-items: flex-end; }
@@ -363,9 +413,9 @@ input {
   .players { padding: 4px 16px; }
   .player { padding: 5px 9px; }
   .felt { gap: 2px; }
-  .pot { min-height: 82px; }
+  .pot { min-height: 76px; }
   .pot-label { display: none; }
-  .pile-area { min-height: 28px; }
+  .pile-area { min-height: 22px; }
   .streets li { padding: 3px 0; }
   .announce-title { font-size: 24px; }
   .pot-total { font-size: 26px; }
@@ -476,7 +526,9 @@ input {
   .swipe-zone { gap: 4px; }
   .actions > .muted { padding: 4px 0; }
   .tray { min-height: 66px; padding: 2px 10px; }
-  .tray-label .muted { display: none; }
+  .bet-flick { display: none; }
+  .bet-amt { font-size: 18px; }
+  .bet-status { font-size: 12px; padding: 2px 8px; }
   .my-stack { padding: 0; gap: 0; font-size: 13px; }
   .my-total { font-size: 13px; }
   .my-total b { font-size: 15px; }

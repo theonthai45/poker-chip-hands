@@ -10,6 +10,7 @@ import type { ChipScene } from './scene';
 import { sfx } from './sound';
 import { useFold, type FoldPref } from './useFold';
 import type { useRoom } from './useRoom';
+import { Sheet } from './Sheet';
 
 type Room = ReturnType<typeof useRoom>;
 
@@ -268,9 +269,10 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
     setDragPx(null);
     // A flick, or a slow carry most of the way to the pot, both count as a throw.
     const thrown = vy < -0.3 || dy < -110;
-    if (thrown && canThrow && chipValue(tray) > 0) return throwTray(vx, Math.min(vy, -0.45));
+    const invalid = !!bet && !bet.ok;
+    if (thrown && canThrow && !invalid && chipValue(tray) > 0) return throwTray(vx, Math.min(vy, -0.45));
     sceneRef.current?.setDrag(0, 0, false);
-    if (thrown && !canThrow) {
+    if (thrown && (!canThrow || invalid)) {
       buzz([15, 40, 15]);
       sfx.error();
     }
@@ -315,6 +317,7 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
   const myStack = chipValue(me.chips);
   /** Facing only a short all-in after already acting: calling or folding are the only options. */
   const raiseLocked = strict && !!h?.noRaise?.includes(you) && toCall < myStack;
+  const bet = strict && myTurn && h ? betInfo(h, you, chipValue(tray), myStack, raiseLocked) : null;
   const canThrow = me.status === 'active' && !!h && (strict ? myTurn : h.street === 'open');
 
   const rebuyCount = state.players.filter((p) => p.rebuyRequest || p.status === 'waiting').length;
@@ -466,7 +469,7 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
                 sfx.pick();
                 setTray((t) => (t[d] ? subChips(t, { [d]: 1 }) : t));
               }}
-              label={strict && myTurn ? betLabel(h!, you, chipValue(tray), myStack, raiseLocked) : null}
+              bet={bet}
             />
             <div className="my-stacks">
               {denoms.map((d) => (
@@ -504,102 +507,112 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
       {sheet === 'rebuy' && <RebuySheet state={state} me={me} room={room} onClose={() => setSheet(null)} />}
       {sheet === 'hands' && <HandGuide onClose={() => setSheet(null)} />}
       {sheet === 'prefs' && (
-        <div className="sheet-backdrop" onClick={() => setSheet(null)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Sound and display">
-            <div className="sheet-head">
-              <h2>Your settings</h2>
-              <button className="icon-btn" aria-label="Close" onClick={() => setSheet(null)}>
-                ✕
-              </button>
+        <Sheet title="Your settings" onClose={() => setSheet(null)}>
+          <NameField name={me.name} onSave={(name) => room.send({ type: 'rename', name })} />
+          <div className="field">
+            <span>Deal me in</span>
+            <div className="seg">
+              {[false, true].map((out) => (
+                <button key={String(out)} className={!!me.sittingOut === out ? 'on' : ''} onClick={() => room.send({ type: 'sitOut', out })}>
+                  {out ? 'Sit out' : 'Playing'}
+                </button>
+              ))}
             </div>
-            <NameField name={me.name} onSave={(name) => room.send({ type: 'rename', name })} />
-            <div className="field">
-              <span>Deal me in</span>
-              <div className="seg">
-                {[false, true].map((out) => (
-                  <button key={String(out)} className={!!me.sittingOut === out ? 'on' : ''} onClick={() => room.send({ type: 'sitOut', out })}>
-                    {out ? 'Sit out' : 'Playing'}
-                  </button>
-                ))}
-              </div>
-              <small className="muted">Sitting out skips you from the next hand on, so nobody has to fold for you while you step away.</small>
-            </div>
-            <div className="field">
-              <span>Sound</span>
-              <div className="seg">
-                {[false, true].map((m) => (
-                  <button
-                    key={String(m)}
-                    className={muted === m ? 'on' : ''}
-                    onClick={() => {
-                      sfx.setMuted(m);
-                      setMuted(m);
-                    }}
-                  >
-                    {m ? 'Off' : 'On'}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="field">
-              <span>Folding phone layout</span>
-              <div className="seg seg4">
-                {(
-                  [
-                    ['auto', 'Auto'],
-                    ['off', 'Flat'],
-                    ['tabletop', 'Tabletop'],
-                    ['book', 'Book'],
-                  ] as [FoldPref, string][]
-                ).map(([k, label]) => (
-                  <button key={k} className={fold.pref === k ? 'on' : ''} onClick={() => fold.setPref(k)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <small className="muted">
-                {fold.pref === 'auto'
-                  ? fold.detected
-                    ? `Half-folded phone detected: using the ${fold.detected} layout.`
-                    : 'Auto switches when your browser reports a half-folded screen. If yours does not, pick a layout by hand.'
-                  : fold.pref === 'tabletop'
-                    ? 'Bottom half flat on the table: the pot is on the upright screen, your chips and buttons on the flat one. Flick chips up over the hinge.'
-                    : fold.pref === 'book'
-                      ? 'Held like a book: the table is on the left page, your chips and buttons on the right. Nothing sits on the fold.'
-                      : 'One continuous table, ignoring the fold.'}
-              </small>
+            <small className="muted">Sitting out skips you from the next hand on, so nobody has to fold for you while you step away.</small>
+          </div>
+          <div className="field">
+            <span>Sound</span>
+            <div className="seg">
+              {[false, true].map((m) => (
+                <button
+                  key={String(m)}
+                  className={muted === m ? 'on' : ''}
+                  onClick={() => {
+                    sfx.setMuted(m);
+                    setMuted(m);
+                  }}
+                >
+                  {m ? 'Off' : 'On'}
+                </button>
+              ))}
             </div>
           </div>
-        </div>
+          <div className="field">
+            <span>Folding phone layout</span>
+            <div className="seg seg4">
+              {(
+                [
+                  ['auto', 'Auto'],
+                  ['off', 'Flat'],
+                  ['tabletop', 'Tabletop'],
+                  ['book', 'Book'],
+                ] as [FoldPref, string][]
+              ).map(([k, label]) => (
+                <button key={k} className={fold.pref === k ? 'on' : ''} onClick={() => fold.setPref(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <small className="muted">
+              {fold.pref === 'auto'
+                ? fold.detected
+                  ? `Half-folded phone detected: using the ${fold.detected} layout.`
+                  : 'Auto switches when your browser reports a half-folded screen. If yours does not, pick a layout by hand.'
+                : fold.pref === 'tabletop'
+                  ? 'Bottom half flat on the table: the pot is on the upright screen, your chips and buttons on the flat one. Flick chips up over the hinge.'
+                  : fold.pref === 'book'
+                    ? 'Held like a book: the table is on the left page, your chips and buttons on the right. Nothing sits on the fold.'
+                    : 'One continuous table, ignoring the fold.'}
+            </small>
+          </div>
+        </Sheet>
       )}
       {sheet === 'log' && (
-        <div className="sheet-backdrop" onClick={() => setSheet(null)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <h2>Scores</h2>
-            <Standings state={state} you={you} live />
-            <h3>Hand history</h3>
-            <ul className="log">
-              {[...state.log].reverse().map((l, i) => (
-                <li key={i}>{l}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        <Sheet title="Scores" onClose={() => setSheet(null)}>
+          <Standings state={state} you={you} live />
+          <h3>Hand history</h3>
+          <ul className="log">
+            {[...state.log].reverse().map((l, i) => (
+              <li key={i}>{l}</li>
+            ))}
+          </ul>
+        </Sheet>
       )}
     </div>
   );
 }
 
-function betLabel(h: Hand, you: string, amount: number, stack: number, raiseLocked: boolean) {
-  if (amount === 0) return null;
-  const total = (h.streetBet[you] ?? 0) + amount;
-  if (raiseLocked && total > h.currentBet) return 'Call or fold only';
-  if (amount === stack) return `All-in ${money(amount)}`;
-  if (total === h.currentBet) return `Call ${money(amount)}`;
-  if (total < h.currentBet) return `${money(h.currentBet - total)} short of a call`;
-  const minTo = h.currentBet + h.minRaise;
-  if (total < minTo) return `Min ${h.currentBet ? 'raise to' : 'bet'} ${money(minTo)}`;
-  return h.currentBet === 0 ? `Bet ${money(amount)}` : `Raise to ${money(total)}`;
+/** How the chips in the bet area measure up against what the hand needs. */
+interface BetInfo {
+  /** The bet can be thrown as it stands. */
+  ok: boolean;
+  /** One line on what the bet does, or what is still missing. */
+  status: string;
+  /** Shown while the bet area is empty: what it costs to stay in or raise. */
+  hint: string;
+  /** Chips needed to call, and to reach the smallest raise (or the whole stack if that is less). */
+  callAt: number;
+  goal: number;
+}
+
+function betInfo(h: Hand, you: string, amount: number, stack: number, raiseLocked: boolean): BetInfo {
+  const mine = h.streetBet[you] ?? 0;
+  const toCall = Math.min(stack, Math.max(0, h.currentBet - mine));
+  const minAdd = h.currentBet + h.minRaise - mine;
+  const canRaise = !raiseLocked && stack > toCall;
+  const opening = h.currentBet === 0;
+  const goal = canRaise ? Math.min(minAdd, stack) : toCall;
+  const hint =
+    (toCall === 0 ? 'Check for free' : `${money(toCall)} to call`) + (canRaise ? ` · ${money(goal)} or more to ${opening ? 'bet' : 'raise'}` : '');
+  let ok = true;
+  let status: string;
+  if (amount === stack) status = `All-in for ${money(amount)}`;
+  else if (raiseLocked && amount > toCall) [ok, status] = [false, `Take back ${money(amount - toCall)}: call only`];
+  else if (amount < toCall) [ok, status] = [false, `Add ${money(toCall - amount)} more to call`];
+  else if (amount === toCall) status = `Calls ${money(toCall)}`;
+  else if (amount < minAdd) [ok, status] = [false, `Add ${money(minAdd - amount)} more to ${opening ? 'bet' : 'raise'}`];
+  else status = opening ? `Bets ${money(amount)}` : `Raises to ${money(mine + amount)}`;
+  return { ok, status, hint, callAt: toCall, goal };
 }
 
 function QuickBets({ hand, me, toCall, bb, setTray }: { hand: Hand; me: Player; toCall: number; bb: number; setTray: (c: Chips) => void }) {
@@ -761,7 +774,7 @@ function Tray({
   trayRef,
   canThrow,
   onRemove,
-  label,
+  bet,
   dragPx,
   dropping,
 }: {
@@ -771,17 +784,23 @@ function Tray({
   trayRef: React.RefObject<HTMLDivElement | null>;
   canThrow: boolean;
   onRemove: (d: number) => void;
-  label: string | null;
+  /** Set on your turn in turn-order mode: how the bet compares with the call and the minimum raise. */
+  bet: BetInfo | null;
   /** Flat-chip fallback only: how far the chips are being dragged. */
   dragPx: { x: number; y: number } | null;
   /** A chip is being dragged over from a stack. */
   dropping: boolean;
 }) {
   const amount = chipValue(tray);
+  const state = bet && amount > 0 ? (bet.ok ? 'bet-ok' : 'bet-short') : '';
+  const pct = (v: number) => `${Math.min(100, bet && bet.goal > 0 ? (v / bet.goal) * 100 : 100)}%`;
   return (
-    <div ref={trayRef} className={`tray ${amount ? 'filled' : ''} ${canThrow ? '' : 'locked'} ${dropping ? 'drop' : ''}`}>
+    <div ref={trayRef} className={`tray ${amount ? 'filled' : ''} ${canThrow ? '' : 'locked'} ${dropping ? 'drop' : ''} ${state}`}>
       {amount === 0 ? (
-        <span className="muted small">{dropping ? 'Drop the chip here' : 'Tap or drag your chips here · hold to pick faster'}</span>
+        <>
+          {bet && !dropping && <b className="bet-need">{bet.hint}</b>}
+          <span className="muted small">{dropping ? 'Drop the chip here' : 'Tap or drag your chips here · hold to pick faster'}</span>
+        </>
       ) : (
         <>
           <div className="tray-chips" style={dragPx ? { transform: `translate(${dragPx.x}px, ${dragPx.y}px)`, transition: 'none' } : undefined}>
@@ -796,10 +815,23 @@ function Tray({
                 </button>
               ))}
           </div>
-          <div className="tray-label">
-            <b>{label ?? money(amount)}</b>
-            <span className="muted small">{canThrow ? '↑ Flick up to throw' : 'Wait for your turn'}</span>
+          {/* The running total of what is in the bet area, and whether it is enough. */}
+          <div className="bet-line" aria-live="polite">
+            <span className="bet-amt">
+              <small>Your bet</small>
+              {money(amount)}
+            </span>
+            <span className="bet-status">
+              {bet ? `${bet.ok ? '✓ ' : ''}${bet.status}` : canThrow ? '↑ Flick up to throw' : 'Wait for your turn'}
+              {bet?.ok && <span className="bet-flick"> · ↑ flick up</span>}
+            </span>
           </div>
+          {bet && bet.goal > 0 && (
+            <div className="bet-bar" role="progressbar" aria-label="Progress toward the minimum" aria-valuemin={0} aria-valuemax={bet.goal} aria-valuenow={Math.min(amount, bet.goal)}>
+              <i style={{ width: pct(amount) }} />
+              {bet.callAt > 0 && bet.callAt < bet.goal && <em style={{ left: pct(bet.callAt) }} title="Call" />}
+            </div>
+          )}
         </>
       )}
     </div>
@@ -845,6 +877,7 @@ const streetHint = (hand: Hand | null) => STREETS.find((s) => s.key === hand?.st
 /** Dealer button and blind markers for one player. */
 function Roles({ hand, id, long }: { hand: Hand | null; id: string; long?: boolean }) {
   if (!hand || hand.street === 'open') return null;
+  if (long && [hand.dealer, hand.sb, hand.bb].filter((x) => x === id).length > 1) long = false;
   return (
     <span className="roles">
       {hand.dealer === id && (
@@ -1007,77 +1040,69 @@ function HostSheet({ state, room, onClose, openSettings }: { state: GameState; r
   const strict = state.settings.mode === 'strict';
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head">
-          <h2>Host</h2>
-          <button className="icon-btn" aria-label="Close" onClick={onClose}>
-            ✕
-          </button>
-        </div>
+    <Sheet title="Host" onClose={onClose}>
 
-        {room.undo && (
-          <button className="btn undo" onClick={() => confirm(`Undo "${room.undo}"? The game goes back to just before it.`) && room.sendUndo()}>
-            <span className="undo-icon" aria-hidden="true">
-              ↶
-            </span>
-            <span className="undo-text">
-              Undo last action
-              <small>{room.undo}</small>
-            </span>
-          </button>
-        )}
+      {room.undo && (
+        <button className="btn undo" onClick={() => confirm(`Undo "${room.undo}"? The game goes back to just before it.`) && room.sendUndo()}>
+          <span className="undo-icon" aria-hidden="true">
+            ↶
+          </span>
+          <span className="undo-text">
+            Undo last action
+            <small>{room.undo}</small>
+          </span>
+        </button>
+      )}
 
-        <div className="field">
-          <span>New players</span>
-          <div className="seg">
-            {[false, true].map((locked) => (
-              <button key={String(locked)} className={!!state.settings.locked === locked ? 'on' : ''} onClick={() => room.send({ type: 'updateSettings', settings: { locked } })}>
-                {locked ? 'Locked' : `Can join with ${state.code}`}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <p className="muted small">
-          Arrows change the seating order{h && strict ? ' from the next hand' : ''}. Tap ⋯ for more on a player.
-        </p>
-        <ul className="list host-list">
-          {state.players.map((p, i) => (
-            <HostRow key={p.id} p={p} index={i} state={state} room={room} open={open === p.id} toggle={() => setOpen(open === p.id ? null : p.id)} />
+      <div className="field">
+        <span>New players</span>
+        <div className="seg">
+          {[false, true].map((locked) => (
+            <button key={String(locked)} className={!!state.settings.locked === locked ? 'on' : ''} onClick={() => room.send({ type: 'updateSettings', settings: { locked } })}>
+              {locked ? 'Locked' : `Can join with ${state.code}`}
+            </button>
           ))}
-        </ul>
-
-        {strict && h?.toAct && (
-          <button className="btn" onClick={() => room.send({ type: 'forceFold' })}>
-            Fold {state.players.find((p) => p.id === h.toAct)?.name} (away)
-          </button>
-        )}
-        {strict && (
-          <button
-            className="btn"
-            onClick={() =>
-              confirm(`Double the blinds to ${money(state.settings.smallBlind * 2)}/${money(state.settings.bigBlind * 2)} from the next hand?`) && room.send({ type: 'blindsUp' })
-            }
-          >
-            Blinds up · now {money(state.settings.smallBlind)}/{money(state.settings.bigBlind)}
-          </button>
-        )}
-        <div className="row2">
-          <button className="btn" onClick={openSettings}>
-            Settings
-          </button>
-          <button
-            className="btn danger"
-            onClick={() => {
-              if (confirm('End the game and show the final ledger?')) room.send({ type: 'endGame' });
-            }}
-          >
-            End game
-          </button>
         </div>
       </div>
-    </div>
+
+      <p className="muted small">
+        Arrows change the seating order{h && strict ? ' from the next hand' : ''}. Tap ⋯ for more on a player.
+      </p>
+      <ul className="list host-list">
+        {state.players.map((p, i) => (
+          <HostRow key={p.id} p={p} index={i} state={state} room={room} open={open === p.id} toggle={() => setOpen(open === p.id ? null : p.id)} />
+        ))}
+      </ul>
+
+      {strict && h?.toAct && (
+        <button className="btn" onClick={() => room.send({ type: 'forceFold' })}>
+          Fold {state.players.find((p) => p.id === h.toAct)?.name} (away)
+        </button>
+      )}
+      {strict && (
+        <button
+          className="btn"
+          onClick={() =>
+            confirm(`Double the blinds to ${money(state.settings.smallBlind * 2)}/${money(state.settings.bigBlind * 2)} from the next hand?`) && room.send({ type: 'blindsUp' })
+          }
+        >
+          Blinds up · now {money(state.settings.smallBlind)}/{money(state.settings.bigBlind)}
+        </button>
+      )}
+      <div className="row2">
+        <button className="btn" onClick={openSettings}>
+          Settings
+        </button>
+        <button
+          className="btn danger"
+          onClick={() => {
+            if (confirm('End the game and show the final ledger?')) room.send({ type: 'endGame' });
+          }}
+        >
+          End game
+        </button>
+      </div>
+    </Sheet>
   );
 }
 
@@ -1175,41 +1200,38 @@ function NameField({ name, onSave }: { name: string; onSave: (name: string) => v
 function RebuySheet({ state, me, room, onClose }: { state: GameState; me: Player; room: Room; onClose: () => void }) {
   const [amt, setAmt] = useState(me.rebuyRequest ?? state.settings.defaultBuyIn);
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <h2>Buy more chips</h2>
-        <p className="muted small">The host will approve and hand you the chips.</p>
-        <label className="field">
-          <span>Amount</span>
-          <MoneyInput value={amt} onCommit={setAmt} />
-        </label>
-        <div className="row2">
-          {me.rebuyRequest ? (
-            <button
-              className="btn"
-              onClick={() => {
-                room.send({ type: 'requestRebuy', amount: 0 });
-                onClose();
-              }}
-            >
-              Cancel request
-            </button>
-          ) : (
-            <button className="btn" onClick={onClose}>
-              Close
-            </button>
-          )}
+    <Sheet title="Buy more chips" onClose={onClose}>
+      <p className="muted small">The host will approve and hand you the chips.</p>
+      <label className="field">
+        <span>Amount</span>
+        <MoneyInput value={amt} onCommit={setAmt} />
+      </label>
+      <div className="row2">
+        {me.rebuyRequest ? (
           <button
-            className="btn primary"
+            className="btn"
             onClick={() => {
-              room.send({ type: 'requestRebuy', amount: amt });
+              room.send({ type: 'requestRebuy', amount: 0 });
               onClose();
             }}
           >
-            Request {money(amt)}
+            Cancel request
           </button>
-        </div>
+        ) : (
+          <button className="btn" onClick={onClose}>
+            Close
+          </button>
+        )}
+        <button
+          className="btn primary"
+          onClick={() => {
+            room.send({ type: 'requestRebuy', amount: amt });
+            onClose();
+          }}
+        >
+          Request {money(amt)}
+        </button>
       </div>
-    </div>
+    </Sheet>
   );
 }

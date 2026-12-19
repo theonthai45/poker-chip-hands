@@ -7,6 +7,7 @@ import { centsToDollars, dollarsToCents } from './App';
 import { Chip } from './Chip';
 import { HandGuide, InfoButton } from './HandGuide';
 import type { useRoom } from './useRoom';
+import { Sheet } from './Sheet';
 
 type Room = ReturnType<typeof useRoom>;
 
@@ -180,133 +181,130 @@ export function SettingsSheet({ room, state, onClose }: { room: Room; state: Gam
   };
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <h2>Settings</h2>
+    <Sheet title="Settings" onClose={onClose}>
 
-        <div className="field">
-          <span>Betting</span>
-          <div className="seg">
-            <button className={s.mode === 'strict' ? 'on' : ''} onClick={() => set({ mode: 'strict' })}>
-              Turn order
-            </button>
-            <button className={s.mode === 'free' ? 'on' : ''} onClick={() => set({ mode: 'free' })}>
-              Free-form
-            </button>
-          </div>
-          <small className="muted">
-            {s.mode === 'strict'
-              ? 'Blinds are posted automatically. Players act in turn: check, call, raise or fold.'
-              : 'Anyone can throw chips in anytime. No turns or rules enforced.'}
-          </small>
-        </div>
-
-        {s.mode === 'strict' && (
-          <div className="row2">
-            <label className="field">
-              <span>Small blind</span>
-              <MoneyInput value={s.smallBlind} onCommit={(c) => set({ smallBlind: c })} />
-            </label>
-            <label className="field">
-              <span>Big blind</span>
-              <MoneyInput value={s.bigBlind} onCommit={(c) => set({ bigBlind: c })} />
-            </label>
-          </div>
-        )}
-        {s.mode === 'strict' && (
-          <label className="field">
-            <span>Double the blinds every</span>
-            <span className="inline-field">
-              <input
-                inputMode="numeric"
-                value={s.blindUpEvery ? String(s.blindUpEvery) : ''}
-                placeholder="never"
-                onChange={(e) => set({ blindUpEvery: Math.max(0, Math.min(500, parseInt(e.target.value.replace(/\D/g, ''), 10) || 0)) })}
-              />
-              hands
-            </span>
-            <small className="muted">Leave empty to keep the blinds fixed. The host can also raise them by hand during the game.</small>
-          </label>
-        )}
-
-        {!locked && (
-          <>
-            <label className="field">
-              <span>Default buy-in</span>
-              <MoneyInput value={s.defaultBuyIn} onCommit={(c) => set({ defaultBuyIn: c })} />
-            </label>
-
-            <div className="field">
-              <span>Chips</span>
-              {sorted.map((d) => (
-                <div className="denom-row" key={d.value}>
-                  <Chip value={d.value} color={d.color} size={36} />
-                  <MoneyInput
-                    value={d.value}
-                    onCommit={(c) => set({ denoms: s.denoms.map((x) => (x.value === d.value ? { ...x, value: c } : x)) })}
-                  />
-                  <div className="swatches">
-                    {CHIP_COLORS.map((c) => (
-                      <button
-                        key={c}
-                        className={`swatch ${c === d.color ? 'on' : ''}`}
-                        style={{ background: c }}
-                        aria-label={`Colour ${c}`}
-                        onClick={() => set({ denoms: s.denoms.map((x) => (x.value === d.value ? { ...x, color: c } : x)) })}
-                      />
-                    ))}
-                  </div>
-                  {s.denoms.length > 1 && (
-                    <button className="icon-btn" aria-label="Remove chip" onClick={() => set({ denoms: s.denoms.filter((x) => x.value !== d.value) })}>
-                      ✕
-                    </button>
-                  )}
-                </div>
-              ))}
-              {s.denoms.length < 8 && (
-                <button
-                  className="btn small"
-                  onClick={() => {
-                    const top = sorted[sorted.length - 1]?.value ?? 50;
-                    const next = [2, 2.5, 2, 2].map((m) => top * m).find((v) => !s.denoms.some((d) => d.value === v)) ?? top * 2;
-                    const color = CHIP_COLORS.find((c) => !s.denoms.some((d) => d.color === c)) ?? CHIP_COLORS[0];
-                    set({ denoms: [...s.denoms, { value: next, color }] });
-                  }}
-                >
-                  + Add chip
-                </button>
-              )}
-            </div>
-
-            <div className="field">
-              <span>Each {money(s.defaultBuyIn)} buy-in gets</span>
-              {preview ? (
-                <div className="chip-row">
-                  {sorted
-                    .filter((d) => preview![d.value])
-                    .map((d) => (
-                      <div key={d.value} className="preview">
-                        <Chip value={d.value} color={d.color} size={30} />× {preview![d.value]}
-                      </div>
-                    ))}
-                </div>
-              ) : (
-                <small className="error-text">Buy-in must be a multiple of the smallest chip</small>
-              )}
-            </div>
-          </>
-        )}
-        {locked && <small className="muted">Chips and buy-in are locked once the game starts.</small>}
-
-        <div className="row2">
-          <button className="btn" onClick={onClose}>
-            Cancel
+      <div className="field">
+        <span>Betting</span>
+        <div className="seg">
+          <button className={s.mode === 'strict' ? 'on' : ''} onClick={() => set({ mode: 'strict' })}>
+            Turn order
           </button>
-          <button className="btn primary" onClick={save}>
-            Save
+          <button className={s.mode === 'free' ? 'on' : ''} onClick={() => set({ mode: 'free' })}>
+            Free-form
           </button>
         </div>
+        <small className="muted">
+          {s.mode === 'strict'
+            ? 'Blinds are posted automatically. Players act in turn: check, call, raise or fold.'
+            : 'Anyone can throw chips in anytime. No turns or rules enforced.'}
+        </small>
       </div>
-    </div>
+
+      {s.mode === 'strict' && (
+        <div className="row2">
+          <label className="field">
+            <span>Small blind</span>
+            <MoneyInput value={s.smallBlind} onCommit={(c) => set({ smallBlind: c })} />
+          </label>
+          <label className="field">
+            <span>Big blind</span>
+            <MoneyInput value={s.bigBlind} onCommit={(c) => set({ bigBlind: c })} />
+          </label>
+        </div>
+      )}
+      {s.mode === 'strict' && (
+        <label className="field">
+          <span>Double the blinds every</span>
+          <span className="inline-field">
+            <input
+              inputMode="numeric"
+              value={s.blindUpEvery ? String(s.blindUpEvery) : ''}
+              placeholder="never"
+              onChange={(e) => set({ blindUpEvery: Math.max(0, Math.min(500, parseInt(e.target.value.replace(/\D/g, ''), 10) || 0)) })}
+            />
+            hands
+          </span>
+          <small className="muted">Leave empty to keep the blinds fixed. The host can also raise them by hand during the game.</small>
+        </label>
+      )}
+
+      {!locked && (
+        <>
+          <label className="field">
+            <span>Default buy-in</span>
+            <MoneyInput value={s.defaultBuyIn} onCommit={(c) => set({ defaultBuyIn: c })} />
+          </label>
+
+          <div className="field">
+            <span>Chips</span>
+            {sorted.map((d) => (
+              <div className="denom-row" key={d.value}>
+                <Chip value={d.value} color={d.color} size={36} />
+                <MoneyInput
+                  value={d.value}
+                  onCommit={(c) => set({ denoms: s.denoms.map((x) => (x.value === d.value ? { ...x, value: c } : x)) })}
+                />
+                <div className="swatches">
+                  {CHIP_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      className={`swatch ${c === d.color ? 'on' : ''}`}
+                      style={{ background: c }}
+                      aria-label={`Colour ${c}`}
+                      onClick={() => set({ denoms: s.denoms.map((x) => (x.value === d.value ? { ...x, color: c } : x)) })}
+                    />
+                  ))}
+                </div>
+                {s.denoms.length > 1 && (
+                  <button className="icon-btn" aria-label="Remove chip" onClick={() => set({ denoms: s.denoms.filter((x) => x.value !== d.value) })}>
+                    ✕
+                  </button>
+                )}
+              </div>
+            ))}
+            {s.denoms.length < 8 && (
+              <button
+                className="btn small"
+                onClick={() => {
+                  const top = sorted[sorted.length - 1]?.value ?? 50;
+                  const next = [2, 2.5, 2, 2].map((m) => top * m).find((v) => !s.denoms.some((d) => d.value === v)) ?? top * 2;
+                  const color = CHIP_COLORS.find((c) => !s.denoms.some((d) => d.color === c)) ?? CHIP_COLORS[0];
+                  set({ denoms: [...s.denoms, { value: next, color }] });
+                }}
+              >
+                + Add chip
+              </button>
+            )}
+          </div>
+
+          <div className="field">
+            <span>Each {money(s.defaultBuyIn)} buy-in gets</span>
+            {preview ? (
+              <div className="chip-row">
+                {sorted
+                  .filter((d) => preview![d.value])
+                  .map((d) => (
+                    <div key={d.value} className="preview">
+                      <Chip value={d.value} color={d.color} size={30} />× {preview![d.value]}
+                    </div>
+                  ))}
+              </div>
+            ) : (
+              <small className="error-text">Buy-in must be a multiple of the smallest chip</small>
+            )}
+          </div>
+        </>
+      )}
+      {locked && <small className="muted">Chips and buy-in are locked once the game starts.</small>}
+
+      <div className="row2">
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="btn primary" onClick={save}>
+          Save
+        </button>
+      </div>
+    </Sheet>
   );
 }
