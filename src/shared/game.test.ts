@@ -254,6 +254,25 @@ describe('mid-game & ledger', () => {
   });
 });
 
+describe('unique names', () => {
+  it('refuses a second player with the same name, ignoring capitals and spacing', () => {
+    let s = createGame('ABCD', 'p0', 'Theon');
+    s = joinGame(s, 'p1', 'Wei  Ling');
+    expect(s.players[1].name).toBe('Wei Ling');
+    expect(() => joinGame(s, 'p2', 'theon')).toThrow(/already in this game/);
+    expect(() => joinGame(s, 'p2', ' WEI LING ')).toThrow(/already in this game/);
+    expect(joinGame(s, 'p2', 'Theo').players).toHaveLength(3);
+    // The same phone coming back is not a new player, so it is still let in.
+    expect(joinGame(s, 'p1', 'Wei Ling').players).toHaveLength(2);
+  });
+  it('refuses renaming to a name someone else has, but allows changing your own capitals', () => {
+    let s = setup(2, 'free'); // Host and P1
+    expect(() => act(s, 'p1', { type: 'rename', name: 'host' })).toThrow(/already in this game/);
+    s = act(s, 'p1', { type: 'rename', name: 'p1' });
+    expect(s.players[1].name).toBe('p1');
+  });
+});
+
 describe('results text', () => {
   it('lists a ranked leaderboard and one payment per line', () => {
     let s = setup(3, 'free');
@@ -265,7 +284,7 @@ describe('results text', () => {
     s = act(s, 'p0', { type: 'endGame' });
     const text = resultsText(s);
     expect(text.split('\n')).toEqual([
-      '🃏 Poker results · game ABCD',
+      '🃏 Poker results',
       '',
       '🏆 Leaderboard',
       '1. 🥇 Host: +$8',
@@ -278,6 +297,39 @@ describe('results text', () => {
       '',
       '3 players · $60 bought in',
     ]);
+  });
+  it('matches the agreed five-player example', () => {
+    // Nets: Theon +45.50, Mei +18, Raj -6.50, Dan -22, Kai -35, with $350 bought in.
+    let s = createGame('ATMB', 'p0', 'Theon');
+    ['Mei', 'Raj', 'Dan', 'Kai'].forEach((n, i) => (s = joinGame(s, `p${i + 1}`, n)));
+    s = act(s, 'p0', { type: 'updateSettings', settings: { mode: 'free', defaultBuyIn: 5000 } });
+    s = act(s, 'p0', { type: 'startGame' });
+    s = act(s, 'p0', { type: 'addChips', playerId: 'p3', amount: 5000 });
+    s = act(s, 'p0', { type: 'addChips', playerId: 'p4', amount: 5000 });
+    for (const [from, to, amount] of [['p4', 'p0', 3500], ['p3', 'p0', 1050], ['p3', 'p1', 1150], ['p2', 'p1', 650]] as const) {
+      s = act(s, 'p0', { type: 'transfer', from, to, amount });
+    }
+    s = act(s, 'p0', { type: 'endGame' });
+    expect(resultsText(s)).toBe(
+      [
+        '🃏 Poker results',
+        '',
+        '🏆 Leaderboard',
+        '1. 🥇 Theon: +$45.50',
+        '2. 🥈 Mei: +$18',
+        '3. Raj: -$6.50',
+        '4. Dan: -$22',
+        '5. Kai: -$35',
+        '',
+        '💸 Who pays who',
+        'Kai pays Theon $35',
+        'Dan pays Theon $10.50',
+        'Dan pays Mei $11.50',
+        'Raj pays Mei $6.50',
+        '',
+        '5 players · $350 bought in',
+      ].join('\n'),
+    );
   });
   it('says so when nobody owes anything', () => {
     const s = act(setup(2, 'free'), 'p0', { type: 'endGame' });

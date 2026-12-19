@@ -116,8 +116,12 @@ function Room({ code, name, create }: { code: string; name: string; create: bool
     body = (
       <div className="screen center">
         <h2>{error ?? 'Could not join'}</h2>
+        {/* Reloading the game link shows the join form again, with the code filled in. */}
+        <a className="btn primary" href={`/${code}`}>
+          Try again
+        </a>
         <a className="btn" href="/">
-          Back
+          Home
         </a>
       </div>
     );

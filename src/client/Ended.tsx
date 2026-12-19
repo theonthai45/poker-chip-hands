@@ -48,57 +48,48 @@ export function Standings({ state, you, live }: { state: GameState; you?: string
   );
 }
 
-/** The results as a chat message, with ways to send it. */
-export function ShareResults({ state }: { state: GameState }) {
+/**
+ * One button that copies the results as a chat message, with the message shown
+ * underneath. Class names here avoid words like "share", which ad blockers hide.
+ */
+export function CopyResults({ state }: { state: GameState }) {
   const text = resultsText(state);
-  const [copied, setCopied] = useState(false);
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copy = async () => {
+    let ok = false;
     try {
       await navigator.clipboard.writeText(text);
+      ok = true;
     } catch {
-      // Older browsers and insecure pages: fall back to a hidden text box.
+      // Older browsers and pages without clipboard permission: copy from a hidden text box.
       const box = document.createElement('textarea');
       box.value = text;
-      box.style.cssText = 'position:fixed;opacity:0';
+      box.setAttribute('readonly', '');
+      box.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
       document.body.appendChild(box);
       box.select();
-      document.execCommand('copy');
+      box.setSelectionRange(0, text.length);
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
       box.remove();
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setStatus(ok ? 'copied' : 'failed');
+    setTimeout(() => setStatus('idle'), 3000);
   };
-  const share = async () => {
-    try {
-      await navigator.share({ text });
-    } catch {
-      /* cancelled */
-    }
-  };
-  const encoded = encodeURIComponent(text);
   return (
-    <section className="share">
-      <h3>Send to the group</h3>
-      <pre className="share-text" aria-label="Message that will be sent">
+    <section className="tally">
+      <button className={`btn primary tally-copy ${status === 'copied' ? 'done' : ''}`} onClick={copy}>
+        {status === 'copied' ? 'Copied ✓ — paste it into any chat' : 'Copy results'}
+      </button>
+      <span className="tally-live" role="status" aria-live="polite">
+        {status === 'failed' ? 'Could not copy automatically. Press and hold the text below to copy it.' : ''}
+      </span>
+      <pre className="tally-msg" aria-label="The text that gets copied">
         {text}
       </pre>
-      <div className="share-btns">
-        {canShare && (
-          <button className="btn primary" onClick={share}>
-            Share…
-          </button>
-        )}
-        <button className={`btn ${canShare ? '' : 'primary'}`} onClick={copy}>
-          {copied ? 'Copied ✓' : 'Copy text'}
-        </button>
-        <a className="btn" href={`https://wa.me/?text=${encoded}`} target="_blank" rel="noreferrer">
-          WhatsApp
-        </a>
-        <a className="btn" href={`https://t.me/share/url?url=${encodeURIComponent(location.origin)}&text=${encoded}`} target="_blank" rel="noreferrer">
-          Telegram
-        </a>
-      </div>
     </section>
   );
 }
@@ -109,7 +100,7 @@ export function Ended({ state, you }: { state: GameState; you?: string | null })
       <h2>Game over</h2>
       <p className="muted">Final tally for game {state.code}.</p>
       <Standings state={state} you={you} />
-      <ShareResults state={state} />
+      <CopyResults state={state} />
       <a className="btn new-game" href="/">
         New game
       </a>

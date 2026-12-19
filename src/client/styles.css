@@ -31,7 +31,7 @@ h3 { font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spa
 a { color: inherit; }
 
 .screen { flex: none; width: 100%; max-width: 520px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom)); min-height: 100%; }
-.screen.center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding-bottom: 16px; }
+.screen.center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding-bottom: 16px; text-align: center; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .center-text { text-align: center; }
@@ -416,15 +416,16 @@ input {
 .pays li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--panel); border-radius: 12px; font-size: 16px; }
 .pays li > b { font-size: 18px; white-space: nowrap; }
 
-/* shareable message */
-.share { display: flex; flex-direction: column; gap: 10px; }
-.share-text {
+/* copyable results message */
+.tally { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+.tally-copy { min-height: 56px; font-size: 17px; }
+.tally-copy.done { background: #6fdc8c; color: #06301a; }
+.tally-live { font-size: 13px; color: #ffcf9c; }
+.tally-live:empty { display: none; }
+.tally-msg {
   margin: 0; padding: 14px; border-radius: 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); color: var(--text);
   font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
 }
-.share-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-/* With an odd number of buttons the main one takes the full width. */
-.share-btns > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 .new-game { margin-top: 20px; }
 .sheet-body .board, .sheet-body .pays { margin: 0; }
 .screen > .btn:last-child { margin-top: 20px; }

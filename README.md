@@ -13,7 +13,8 @@ Live poker chip tracker. Play with real cards; everyone's phone holds their chip
 - Poker-table look (woven felt, padded rail) with layouts for small and large iPhones, landscape and iPad
 - Round tracker (pre-flop to showdown), big announcements for new hands, streets and winners, and dealer / small blind / big blind badges
 - Chips are broken into smaller ones automatically, so a player always has small chips to bet with
-- Live leaderboard at any time; when the game ends, a ranked leaderboard, a who-pays-who list, and a plain-text message to copy or send to WhatsApp or Telegram
+- Live leaderboard at any time; when the game ends, a ranked leaderboard, a who-pays-who list, and a Copy results button that puts a plain-text summary on the clipboard for any chat
+- Player names must be unique within a game
 - Host can reorder the seats in the lobby or mid-game (a hand in progress keeps its order)
 - Drag a chip from a stack into the bet area, as well as tapping or holding
 - Info button with the poker hand rankings and example cards, for new players
