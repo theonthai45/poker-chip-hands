@@ -38,6 +38,13 @@ describe('making change', () => {
     expect(c['100']).toBeGreaterThanOrEqual(4);
     expect(c['500']).toBeGreaterThanOrEqual(4);
   });
+  it('trades a glut of small chips up', () => {
+    expect(makeChange({ 50: 60 }, [50, 100])).toEqual({ 50: 20, 100: 20 });
+    const c = makeChange({ 50: 100 }, [50, 100, 500]);
+    expect(chipValue(c)).toBe(5000);
+    expect(c['50']).toBe(20);
+    expect(c['100']).toBeGreaterThanOrEqual(4);
+  });
   it('leaves a healthy stack alone and copes with a short one', () => {
     expect(makeChange({ 50: 20, 100: 10 }, [50, 100])).toEqual({ 50: 20, 100: 10 });
     expect(chipValue(makeChange({ 1000: 1 }, [50, 100, 200, 500, 1000]))).toBe(1000);
@@ -143,6 +150,76 @@ describe('seating', () => {
     s = act(s, 'p0', { type: 'deal' });
     // New seating p2, p0, p1: the button moves from p0 to p1.
     expect([s.hand!.dealer, s.hand!.sb, s.hand!.bb]).toEqual(['p1', 'p2', 'p0']);
+  });
+});
+
+describe('short all-in', () => {
+  it('does not reopen the betting for players who already acted', () => {
+    let s = createGame('ABCD', 'p0', 'A');
+    s = joinGame(s, 'p1', 'B');
+    s = joinGame(s, 'p2', 'C');
+    s = act(s, 'p0', { type: 'setPlanned', playerId: 'p2', amount: 350 });
+    s = act(s, 'p0', { type: 'startGame' }); // dealer p0, SB p1, BB p2 (short stack), p0 to act
+    s = act(s, 'p0', { type: 'bet', chips: { 100: 3 } }); // raise to 3.00
+    s = act(s, 'p1', { type: 'call' });
+    s = act(s, 'p2', { type: 'allIn' }); // 3.50 total: only 0.50 more, not a full raise
+    expect(s.hand!.currentBet).toBe(350);
+    expect(s.hand!.toAct).toBe('p0');
+    expect(() => act(s, 'p0', { type: 'bet', chips: { 100: 3 } })).toThrow(/only call or fold/);
+    expect(() => act(s, 'p0', { type: 'allIn' })).toThrow(/only call or fold/);
+    s = act(s, 'p0', { type: 'call' });
+    s = act(s, 'p1', { type: 'call' });
+    expect(s.hand!.street).toBe('flop');
+    expect(s.hand!.noRaise).toEqual([]);
+  });
+  it('still lets players who have not acted raise', () => {
+    let s = createGame('ABCD', 'p0', 'A');
+    s = joinGame(s, 'p1', 'B');
+    s = joinGame(s, 'p2', 'C');
+    s = act(s, 'p0', { type: 'setPlanned', playerId: 'p0', amount: 150 });
+    s = act(s, 'p0', { type: 'startGame' }); // p0 first to act with 1.50
+    s = act(s, 'p0', { type: 'allIn' }); // 1.50 over a 1.00 blind: short
+    s = act(s, 'p1', { type: 'bet', chips: { 100: 4 } }); // SB has not acted yet, so may raise
+    expect(s.hand!.currentBet).toBe(450);
+  });
+});
+
+describe('host tools', () => {
+  it('hands over, takes over only when the host is away, and moves chips', () => {
+    let s = setup(3, 'free');
+    expect(() => act(s, 'p1', { type: 'claimHost' })).toThrow(/still connected/);
+    s = reduce(s, 'p1', { type: 'claimHost' }, { hostAway: true });
+    expect(s.hostId).toBe('p1');
+    s = act(s, 'p1', { type: 'setHost', playerId: 'p0' });
+    expect(s.hostId).toBe('p0');
+    s = act(s, 'p0', { type: 'transfer', from: 'p1', to: 'p2', amount: 500 });
+    expect(chipValue(s.players[1].chips)).toBe(1500);
+    expect(chipValue(s.players[2].chips)).toBe(2500);
+    expect(total(s)).toBe(6000);
+  });
+  it('locks the room and removes unseated newcomers', () => {
+    let s = setup(2, 'free');
+    s = joinGame(s, 'x', 'Stranger');
+    expect(() => act(s, 'p0', { type: 'kick', playerId: 'p1' })).toThrow(/Cash this player out/);
+    s = act(s, 'p0', { type: 'kick', playerId: 'x' });
+    expect(s.players).toHaveLength(2);
+    s = act(s, 'p0', { type: 'updateSettings', settings: { locked: true } });
+    expect(() => joinGame(s, 'y', 'Another')).toThrow(/locked/);
+  });
+  it('raises blinds on a schedule, skips players sitting out, and renames', () => {
+    let s = createGame('ABCD', 'p0', 'A');
+    s = joinGame(s, 'p1', 'B');
+    s = joinGame(s, 'p2', 'C');
+    s = act(s, 'p0', { type: 'updateSettings', settings: { blindUpEvery: 1 } });
+    s = act(s, 'p0', { type: 'startGame' });
+    s = act(s, 'p2', { type: 'sitOut', out: true });
+    s = act(s, 'p2', { type: 'rename', name: '  Cee  ' });
+    expect(s.players[2].name).toBe('Cee');
+    s = act(s, 'p0', { type: 'fold' });
+    s = act(s, 'p1', { type: 'fold' });
+    s = act(s, 'p0', { type: 'deal' });
+    expect(s.settings.bigBlind).toBe(200);
+    expect(s.hand!.inHand).toEqual(['p0', 'p1']);
   });
 });
 

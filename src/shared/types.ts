@@ -14,6 +14,10 @@ export interface Settings {
   defaultBuyIn: number;
   smallBlind: number;
   bigBlind: number;
+  /** Double the blinds after every this-many hands (0 or missing = never). */
+  blindUpEvery?: number;
+  /** When true nobody new can join with the code. */
+  locked?: boolean;
 }
 
 export interface Player {
@@ -27,6 +31,8 @@ export interface Player {
   /** waiting = joined mid-game, not yet given chips. out = cashed out. */
   status: 'active' | 'waiting' | 'out';
   rebuyRequest: number | null;
+  /** Skips being dealt in until switched off. */
+  sittingOut?: boolean;
 }
 
 export interface Pot {
@@ -49,6 +55,10 @@ export interface Hand {
   /** Who posted the small and big blind this hand (turn-order mode). */
   sb?: string | null;
   bb?: string | null;
+  /** Bet level after the last full raise this street. */
+  raiseBase?: number;
+  /** Players who may only call or fold, because the only bet since they acted was a short all-in. */
+  noRaise?: string[];
   inHand: string[];
   folded: string[];
   allIn: string[];
@@ -81,7 +91,18 @@ export interface GameState {
 export type Action =
   | { type: 'updateSettings'; settings: Partial<Settings> }
   | { type: 'setPlanned'; playerId: string; amount: number | null }
+  /** Remove a player: anyone in the lobby, or a not-yet-seated newcomer during the game. */
   | { type: 'kick'; playerId: string }
+  /** Hand the host role to another player. */
+  | { type: 'setHost'; playerId: string }
+  /** Take the host role when the host has gone offline. */
+  | { type: 'claimHost' }
+  /** Host correction: move chips from one player's stack to another's. */
+  | { type: 'transfer'; from: string; to: string; amount: number }
+  /** Double the blinds from the next hand. */
+  | { type: 'blindsUp' }
+  | { type: 'rename'; name: string }
+  | { type: 'sitOut'; out: boolean }
   /** Move a player to a new seat (0 = first). Host only; applies from the next hand. */
   | { type: 'moveSeat'; playerId: string; to: number }
   | { type: 'startGame' }
@@ -102,9 +123,12 @@ export type Action =
 
 export type ClientMsg =
   | { t: 'hello'; token: string; name: string; create: boolean }
+  /** Host only: roll the game back to before the last action. */
+  | { t: 'undo' }
   | { t: 'action'; action: Action };
 
 export type ServerMsg =
   | { t: 'welcome'; you: string }
-  | { t: 'state'; state: GameState; online: string[] }
+  /** `undo` describes the action the host could take back, or is null when there is none. */
+  | { t: 'state'; state: GameState; online: string[]; undo?: string | null }
   | { t: 'error'; message: string; fatal?: boolean };

@@ -36,6 +36,8 @@ export type Status = 'connecting' | 'open' | 'reconnecting' | 'failed';
 export function useRoom(code: string, name: string, create: boolean) {
   const [state, setState] = useState<GameState | null>(null);
   const [online, setOnline] = useState<string[]>([]);
+  /** What the host's undo button would take back, if anything. */
+  const [undo, setUndo] = useState<string | null>(null);
   const [you, setYou] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('connecting');
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +67,7 @@ export function useRoom(code: string, name: string, create: boolean) {
         } else if (msg.t === 'state') {
           setState(msg.state);
           setOnline(msg.online);
+          setUndo(msg.undo ?? null);
         } else if (msg.t === 'error') {
           if (msg.fatal) {
             closed = true;
@@ -104,5 +107,9 @@ export function useRoom(code: string, name: string, create: boolean) {
     ws.current.send(JSON.stringify({ t: 'action', action } satisfies ClientMsg));
   }, []);
 
-  return { state, online, you, status, error, clearError: () => setError(null), send };
+  const sendUndo = useCallback(() => {
+    if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ t: 'undo' } satisfies ClientMsg));
+  }, []);
+
+  return { state, online, you, status, error, clearError: () => setError(null), send, undo, sendUndo };
 }
