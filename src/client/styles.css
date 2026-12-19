@@ -402,6 +402,31 @@ input {
 .ledger.pays .arrow { color: var(--muted); font-size: 13px; }
 .ledger.pays td { font-size: 17px; }
 .ended h3 { margin-top: 20px; }
+.ended { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+
+/* leaderboard and payments */
+.board, .pays { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.board li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--panel); border-radius: 12px; }
+.board li.me, .pays li.me { outline: 1px solid rgba(242, 193, 78, 0.55); background: rgba(242, 193, 78, 0.1); }
+.board-rank { flex: none; width: 30px; text-align: center; font-size: 22px; font-weight: 800; color: var(--muted); }
+.board-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.board-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
+.board-who small { color: var(--muted); font-size: 12px; }
+.board-net { font-size: 19px; white-space: nowrap; }
+.pays li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--panel); border-radius: 12px; font-size: 16px; }
+.pays li > b { font-size: 18px; white-space: nowrap; }
+
+/* shareable message */
+.share { display: flex; flex-direction: column; gap: 10px; }
+.share-text {
+  margin: 0; padding: 14px; border-radius: 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+}
+.share-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* With an odd number of buttons the main one takes the full width. */
+.share-btns > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+.new-game { margin-top: 20px; }
+.sheet-body .board, .sheet-body .pays { margin: 0; }
 .screen > .btn:last-child { margin-top: 20px; }
 
 /* ---------- responsive ---------- */

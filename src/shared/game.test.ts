@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chipValue, makeChange, pay, splitBuyIn } from './chips';
-import { createGame, joinGame, ledger, reduce, settlements } from './game';
+import { createGame, joinGame, ledger, reduce, resultsText, settlements } from './game';
 import type { Action, GameState } from './types';
 
 const D = [50, 100];
@@ -251,5 +251,36 @@ describe('mid-game & ledger', () => {
     const rows = ledger(s);
     expect(rows.reduce((a, r) => a + r.net, 0)).toBe(0);
     expect(settlements(rows)).toEqual([{ from: 'Late', to: 'Host', amount: 500 }]);
+  });
+});
+
+describe('results text', () => {
+  it('lists a ranked leaderboard and one payment per line', () => {
+    let s = setup(3, 'free');
+    s = act(s, 'p1', { type: 'bet', chips: { 100: 5 } });
+    s = act(s, 'p2', { type: 'bet', chips: { 100: 3 } });
+    s = act(s, 'p0', { type: 'claim', pot: 0 });
+    s = act(s, 'p1', { type: 'confirm', pot: 0 });
+    s = act(s, 'p2', { type: 'confirm', pot: 0 });
+    s = act(s, 'p0', { type: 'endGame' });
+    const text = resultsText(s);
+    expect(text.split('\n')).toEqual([
+      '🃏 Poker results · game ABCD',
+      '',
+      '🏆 Leaderboard',
+      '1. 🥇 Host: +$8',
+      '2. P2: -$3',
+      '3. P1: -$5',
+      '',
+      '💸 Who pays who',
+      'P1 pays Host $5',
+      'P2 pays Host $3',
+      '',
+      '3 players · $60 bought in',
+    ]);
+  });
+  it('says so when nobody owes anything', () => {
+    const s = act(setup(2, 'free'), 'p0', { type: 'endGame' });
+    expect(resultsText(s)).toContain('Everyone is even');
   });
 });
