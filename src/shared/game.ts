@@ -20,9 +20,16 @@ export const DEFAULT_SETTINGS: Settings = {
   bigBlind: 100,
 };
 
+/** Trim, collapse repeated spaces and cap the length of a display name. */
+const cleanName = (name: unknown) => String(name ?? '').trim().replace(/\s+/g, ' ').slice(0, 16).trim();
+
+/** Two players may not share a name: results and payments are written by name. */
+const nameTaken = (s: GameState, name: string, exceptId?: string) =>
+  s.players.some((p) => p.id !== exceptId && p.name.toLowerCase() === name.toLowerCase());
+
 const newPlayer = (id: string, name: string, status: Player['status']): Player => ({
   id,
-  name: name.trim().slice(0, 16) || 'Player',
+  name: cleanName(name) || 'Player',
   chips: {},
   buyIn: 0,
   planned: null,
@@ -51,6 +58,8 @@ export function joinGame(state: GameState, id: string, name: string): GameState 
   if (s.phase === 'ended') fail('This game has ended');
   if (s.settings.locked) fail('The host has locked this game to new players');
   if (s.players.length >= 12) fail('Game is full');
+  const wanted = cleanName(name) || 'Player';
+  if (nameTaken(s, wanted)) fail(`Someone called "${wanted}" is already in this game. Pick a different name.`);
   const p = newPlayer(id, name, s.phase === 'lobby' ? 'active' : 'waiting');
   s.players.push(p);
   log(s, `${p.name} joined`);
@@ -371,8 +380,6 @@ export interface ReduceContext {
   hostAway?: boolean;
 }
 
-const cleanName = (name: unknown) => String(name ?? '').trim().slice(0, 16);
-
 export function reduce(state: GameState, actorId: string, action: Action, ctx: ReduceContext = {}): GameState {
   const s = structuredClone(state);
   const actor = getPlayer(s, actorId);
@@ -458,6 +465,7 @@ export function reduce(state: GameState, actorId: string, action: Action, ctx: R
     case 'rename': {
       const name = cleanName(action.name);
       if (!name) fail('Enter a name');
+      if (nameTaken(s, name, actor.id)) fail(`Someone called "${name}" is already in this game`);
       if (name !== actor.name) {
         log(s, `${actor.name} is now ${name}`);
         actor.name = name;
@@ -678,7 +686,7 @@ export function resultsText(s: GameState): string {
   const rows = ledger(s).sort((a, b) => b.net - a.net);
   const pays = settlements(rows);
   const medals = ['🥇', '🥈', '🥉'];
-  const lines = [`🃏 Poker results · game ${s.code}`, '', '🏆 Leaderboard'];
+  const lines = ['🃏 Poker results', '', '🏆 Leaderboard'];
   rows.forEach((r, i) => {
     // Medals are for players who finished ahead; everyone else just gets their place.
     const medal = r.net > 0 && medals[i] ? `${medals[i]} ` : '';
@@ -688,7 +696,6 @@ export function resultsText(s: GameState): string {
   if (pays.length === 0) lines.push('Everyone is even. Nobody owes anything.');
   for (const p of pays) lines.push(`${p.from} pays ${p.to} ${money(p.amount)}`);
   const pot = rows.reduce((a, r) => a + r.buyIn, 0);
-  const hands = s.settings.mode === 'strict' ? ` · ${s.handCount} hand${s.handCount === 1 ? '' : 's'}` : '';
-  lines.push('', `${rows.length} players · ${money(pot)} bought in${hands}`);
+  lines.push('', `${rows.length} players · ${money(pot)} bought in`);
   return lines.join('\n');
 }

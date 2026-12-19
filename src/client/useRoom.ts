@@ -9,6 +9,13 @@ const store = {
       return null;
     }
   },
+  remove(k: string) {
+    try {
+      localStorage.removeItem(k);
+    } catch {
+      /* private mode */
+    }
+  },
   set(k: string, v: string) {
     try {
       localStorage.setItem(k, v);
@@ -70,6 +77,8 @@ export function useRoom(code: string, name: string, create: boolean) {
           setUndo(msg.undo ?? null);
         } else if (msg.t === 'error') {
           if (msg.fatal) {
+            // Not in this game (refused, or removed): forget the pass for it so the join form shows again.
+            store.remove(`token:${code}`);
             closed = true;
             setStatus('failed');
             sock.close();
