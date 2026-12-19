@@ -213,6 +213,21 @@ export function SettingsSheet({ room, state, onClose }: { room: Room; state: Gam
             </label>
           </div>
         )}
+        {s.mode === 'strict' && (
+          <label className="field">
+            <span>Double the blinds every</span>
+            <span className="inline-field">
+              <input
+                inputMode="numeric"
+                value={s.blindUpEvery ? String(s.blindUpEvery) : ''}
+                placeholder="never"
+                onChange={(e) => set({ blindUpEvery: Math.max(0, Math.min(500, parseInt(e.target.value.replace(/\D/g, ''), 10) || 0)) })}
+              />
+              hands
+            </span>
+            <small className="muted">Leave empty to keep the blinds fixed. The host can also raise them by hand during the game.</small>
+          </label>
+        )}
 
         {!locked && (
           <>

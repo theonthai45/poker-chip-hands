@@ -49,6 +49,7 @@ export function joinGame(state: GameState, id: string, name: string): GameState 
   const existing = s.players.find((p) => p.id === id);
   if (existing) return s;
   if (s.phase === 'ended') fail('This game has ended');
+  if (s.settings.locked) fail('The host has locked this game to new players');
   if (s.players.length >= 12) fail('Game is full');
   const p = newPlayer(id, name, s.phase === 'lobby' ? 'active' : 'waiting');
   s.players.push(p);
@@ -91,6 +92,10 @@ export function validateSettings(st: Settings) {
   }
   if (st.bigBlind < st.smallBlind) fail('Big blind must be at least the small blind');
   if (st.defaultBuyIn > 100_000_00) fail('Buy-in too large');
+  const every = st.blindUpEvery ?? 0;
+  if (!Number.isInteger(every) || every < 0 || every > 500) fail('Blinds can go up every 1 to 500 hands, or 0 for never');
+  if (st.locked !== undefined && typeof st.locked !== 'boolean') fail('Invalid lock setting');
+  if (st.bigBlind > 100_000_00) fail('Blinds too large');
 }
 
 function checkAmount(s: GameState, amount: number) {
@@ -224,9 +229,17 @@ function settle(s: GameState, h: Hand) {
 
 /* ---------- strict mode flow ---------- */
 
+function raiseBlinds(s: GameState) {
+  s.settings.smallBlind *= 2;
+  s.settings.bigBlind *= 2;
+  log(s, `Blinds go up to ${money(s.settings.smallBlind)}/${money(s.settings.bigBlind)}`);
+}
+
 function deal(s: GameState) {
-  const seated = s.players.filter((p) => p.status === 'active' && stackOf(p) > 0).map((p) => p.id);
-  if (seated.length < 2) fail('Need at least 2 players with chips');
+  const seated = s.players.filter((p) => p.status === 'active' && !p.sittingOut && stackOf(p) > 0).map((p) => p.id);
+  if (seated.length < 2) fail('Need at least 2 players with chips who are not sitting out');
+  const every = s.settings.blindUpEvery ?? 0;
+  if (every > 0 && s.handCount > 0 && s.handCount % every === 0) raiseBlinds(s);
   const h = emptyHand(s, 'preflop');
   const table = s.players.map((p) => p.id);
   const dealer = nextSeat(table, seated, s.dealerId)!;
@@ -247,6 +260,8 @@ function deal(s: GameState) {
   }
   h.currentBet = s.settings.bigBlind;
   h.minRaise = s.settings.bigBlind;
+  h.raiseBase = s.settings.bigBlind;
+  h.noRaise = [];
   s.hand = h;
   log(s, `Hand ${h.number}: ${nameOf(s, dealer)} deals, blinds ${money(s.settings.smallBlind)}/${money(s.settings.bigBlind)}`);
   advance(s, h, bb);
@@ -274,6 +289,8 @@ function advance(s: GameState, h: Hand, lastId: string) {
   while (h.street !== 'river') {
     h.street = order[order.indexOf(h.street) + 1];
     h.streetBet = {};
+    h.raiseBase = 0;
+    h.noRaise = [];
     h.currentBet = 0;
     h.minRaise = s.settings.bigBlind;
     h.acted = [];
@@ -297,6 +314,7 @@ function strictBet(s: GameState, h: Hand, p: Player, amount: number, chips?: Chi
   const mine = h.streetBet[p.id] ?? 0;
   const toCall = h.currentBet - mine;
   if (amount > stack) fail('Not enough chips');
+  if (amount > toCall && (h.noRaise ?? []).includes(p.id)) fail('The all-in was not a full raise, so you can only call or fold');
   const allIn = amount === stack;
   if (!allIn) {
     if (amount < toCall) fail(`${money(toCall)} to call`);
@@ -310,7 +328,15 @@ function strictBet(s: GameState, h: Hand, p: Player, amount: number, chips?: Chi
   log(s, `${p.name} ${verb}`);
   if (total > h.currentBet) {
     const inc = total - h.currentBet;
-    if (inc >= h.minRaise) h.minRaise = inc;
+    if (inc >= h.minRaise || total - (h.raiseBase ?? 0) >= h.minRaise) {
+      // A full raise (or short all-ins that add up to one) reopens the betting for everyone.
+      if (inc >= h.minRaise) h.minRaise = inc;
+      h.raiseBase = total;
+      h.noRaise = [];
+    } else {
+      // A short all-in: players who already acted must still match it, but may not raise again.
+      h.noRaise = [...new Set([...(h.noRaise ?? []), ...h.acted])];
+    }
     h.currentBet = total;
     h.acted = [p.id];
   } else {
@@ -339,7 +365,15 @@ const inLiveHand = (s: GameState, id: string) => {
 
 const handBusy = (s: GameState) => !!s.hand && potTotal(s.hand) > 0;
 
-export function reduce(state: GameState, actorId: string, action: Action): GameState {
+/** Facts only the server knows. */
+export interface ReduceContext {
+  /** The host has been disconnected long enough for someone else to take over. */
+  hostAway?: boolean;
+}
+
+const cleanName = (name: unknown) => String(name ?? '').trim().slice(0, 16);
+
+export function reduce(state: GameState, actorId: string, action: Action, ctx: ReduceContext = {}): GameState {
   const s = structuredClone(state);
   const actor = getPlayer(s, actorId);
   const isHost = s.hostId === actorId;
@@ -376,9 +410,64 @@ export function reduce(state: GameState, actorId: string, action: Action): GameS
     }
     case 'kick': {
       hostOnly();
-      if (s.phase !== 'lobby') fail('Game already started');
       if (action.playerId === s.hostId) fail('Host cannot be removed');
-      s.players = s.players.filter((p) => p.id !== action.playerId);
+      const target = getPlayer(s, action.playerId);
+      // Once play has started only newcomers who were never given chips can be removed.
+      if (s.phase !== 'lobby' && !(target.status === 'waiting' && target.buyIn === 0)) fail('Cash this player out instead');
+      s.players = s.players.filter((p) => p.id !== target.id);
+      if (s.hand?.street === 'open') syncFreePot(s, s.hand);
+      log(s, `${target.name} was removed`);
+      break;
+    }
+    case 'setHost': {
+      hostOnly();
+      const target = getPlayer(s, action.playerId);
+      s.hostId = target.id;
+      log(s, `${target.name} is now the host`);
+      break;
+    }
+    case 'claimHost': {
+      if (isHost) break;
+      if (!ctx.hostAway) fail('The host is still connected or only just dropped. Try again in a moment');
+      if (actor.status === 'waiting') fail('Only seated players can take over');
+      s.hostId = actor.id;
+      log(s, `${actor.name} took over as host`);
+      break;
+    }
+    case 'transfer': {
+      hostOnly();
+      playing();
+      const from = getPlayer(s, action.from);
+      const to = getPlayer(s, action.to);
+      if (from.id === to.id) fail('Pick two different players');
+      checkAmount(s, action.amount);
+      if (action.amount > stackOf(from)) fail(`${from.name} only has ${money(stackOf(from))}`);
+      if (s.settings.mode === 'strict' && (inLiveHand(s, from.id) || inLiveHand(s, to.id))) fail('Wait until the hand ends');
+      from.chips = pay(from.chips, action.amount, denomsOf(s)).stack;
+      to.chips = addChips(to.chips, greedy(action.amount, denomsOf(s)));
+      if (to.status === 'waiting') to.status = 'active';
+      log(s, `Host moved ${money(action.amount)} from ${from.name} to ${to.name}`);
+      break;
+    }
+    case 'blindsUp': {
+      hostOnly();
+      playing();
+      raiseBlinds(s);
+      break;
+    }
+    case 'rename': {
+      const name = cleanName(action.name);
+      if (!name) fail('Enter a name');
+      if (name !== actor.name) {
+        log(s, `${actor.name} is now ${name}`);
+        actor.name = name;
+      }
+      break;
+    }
+    case 'sitOut': {
+      playing();
+      actor.sittingOut = !!action.out;
+      log(s, `${actor.name} ${actor.sittingOut ? 'is sitting out' : 'is back'}`);
       break;
     }
     case 'moveSeat': {

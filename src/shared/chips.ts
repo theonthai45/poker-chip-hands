@@ -95,13 +95,28 @@ export function pay(stack: Chips, amount: number, denoms: number[]): { stack: Ch
 }
 
 /**
- * Break bigger chips down until the stack holds at least `min` of every smaller
- * denomination (or runs out of bigger chips), so any bet can be made exactly.
- * The stack's value never changes.
+ * Keep a stack playable: trade a glut of small chips up into bigger ones, then
+ * break bigger chips down until there are at least `min` of every smaller
+ * denomination (or no bigger chips are left). The stack's value never changes.
  */
 export function makeChange(stack: Chips, denoms: number[], min = 4): Chips {
   const asc = [...denoms].sort((a, b) => a - b);
   const out: Chips = { ...stack };
+  // Trade up first: more than MAX_SMALL_CHIPS of a small chip is swapped for bigger ones.
+  for (let i = 0; i < asc.length - 1; i++) {
+    const d = asc[i];
+    const excess = (out[d] ?? 0) - MAX_SMALL_CHIPS;
+    if (excess <= 0) continue;
+    let rem = excess * d;
+    for (const big of asc.slice(i + 1).reverse()) {
+      const n = Math.floor(rem / big);
+      if (n > 0) {
+        out[big] = (out[big] ?? 0) + n;
+        rem -= n * big;
+      }
+    }
+    out[d] = MAX_SMALL_CHIPS + rem / d;
+  }
   for (let i = 0; i < asc.length - 1; i++) {
     const d = asc[i];
     for (let guard = 0; (out[d] ?? 0) < min && guard < 200; guard++) {

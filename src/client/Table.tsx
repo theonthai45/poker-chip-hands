@@ -5,20 +5,13 @@ import { Chip, ChipStack } from './Chip';
 import { Standings } from './Ended';
 import { HandGuide, InfoButton } from './HandGuide';
 import { MoneyInput, SeatArrows, SettingsSheet } from './Lobby';
+import { buzz } from './device';
 import type { ChipScene } from './scene';
 import { sfx } from './sound';
 import { useFold, type FoldPref } from './useFold';
 import type { useRoom } from './useRoom';
 
 type Room = ReturnType<typeof useRoom>;
-
-const buzz = (ms: number | number[]) => {
-  try {
-    navigator.vibrate?.(ms);
-  } catch {
-    /* unsupported */
-  }
-};
 
 /** Pick chips from a stack that add up exactly to `amount`, biggest first. */
 function pickExact(stack: Chips, amount: number): Chips | null {
@@ -320,6 +313,8 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
   const myTurn = !!h && h.toAct === you;
   const toCall = h && strict ? Math.max(0, h.currentBet - (h.streetBet[you] ?? 0)) : 0;
   const myStack = chipValue(me.chips);
+  /** Facing only a short all-in after already acting: calling or folding are the only options. */
+  const raiseLocked = strict && !!h?.noRaise?.includes(you) && toCall < myStack;
   const canThrow = me.status === 'active' && !!h && (strict ? myTurn : h.street === 'open');
 
   const rebuyCount = state.players.filter((p) => p.rebuyRequest || p.status === 'waiting').length;
@@ -429,6 +424,7 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
                   </button>
                   <button
                     className="btn"
+                    disabled={raiseLocked}
                     onClick={() => {
                       throwIn(me.chips, trayRef.current);
                       buzz([20, 30, 20]);
@@ -452,7 +448,8 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
             </div>
           )}
 
-          {strict && myTurn && (
+          {strict && myTurn && raiseLocked && <div className="muted small center-text">The all-in was not a full raise: call or fold only.</div>}
+          {strict && myTurn && !raiseLocked && (
             <QuickBets hand={h!} me={me} toCall={toCall} bb={state.settings.bigBlind} setTray={setTray} />
           )}
 
@@ -469,7 +466,7 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
                 sfx.pick();
                 setTray((t) => (t[d] ? subChips(t, { [d]: 1 }) : t));
               }}
-              label={strict && myTurn ? betLabel(h!, you, chipValue(tray), myStack) : null}
+              label={strict && myTurn ? betLabel(h!, you, chipValue(tray), myStack, raiseLocked) : null}
             />
             <div className="my-stacks">
               {denoms.map((d) => (
@@ -510,10 +507,22 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
         <div className="sheet-backdrop" onClick={() => setSheet(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Sound and display">
             <div className="sheet-head">
-              <h2>Sound &amp; display</h2>
+              <h2>Your settings</h2>
               <button className="icon-btn" aria-label="Close" onClick={() => setSheet(null)}>
                 ✕
               </button>
+            </div>
+            <NameField name={me.name} onSave={(name) => room.send({ type: 'rename', name })} />
+            <div className="field">
+              <span>Deal me in</span>
+              <div className="seg">
+                {[false, true].map((out) => (
+                  <button key={String(out)} className={!!me.sittingOut === out ? 'on' : ''} onClick={() => room.send({ type: 'sitOut', out })}>
+                    {out ? 'Sit out' : 'Playing'}
+                  </button>
+                ))}
+              </div>
+              <small className="muted">Sitting out skips you from the next hand on, so nobody has to fold for you while you step away.</small>
             </div>
             <div className="field">
               <span>Sound</span>
@@ -581,9 +590,10 @@ export function Table({ room, state, you }: { room: Room; state: GameState; you:
   );
 }
 
-function betLabel(h: Hand, you: string, amount: number, stack: number) {
+function betLabel(h: Hand, you: string, amount: number, stack: number, raiseLocked: boolean) {
   if (amount === 0) return null;
   const total = (h.streetBet[you] ?? 0) + amount;
+  if (raiseLocked && total > h.currentBet) return 'Call or fold only';
   if (amount === stack) return `All-in ${money(amount)}`;
   if (total === h.currentBet) return `Call ${money(amount)}`;
   if (total < h.currentBet) return `${money(h.currentBet - total)} short of a call`;
@@ -905,7 +915,9 @@ function Players({ state, you, online }: { state: GameState; you: string; online
             </div>
             <div className="pline">
               <span className="pstack">{p.status === 'waiting' ? 'waiting' : money(chipValue(p.chips))}</span>
-              <span className="pbet">{folded ? 'folded' : h?.allIn.includes(p.id) ? 'all-in' : bet ? `bet ${money(bet)}` : ''}</span>
+              <span className="pbet">
+                {folded ? 'folded' : h?.allIn.includes(p.id) ? 'all-in' : bet ? `bet ${money(bet)}` : p.sittingOut ? 'sitting out' : ''}
+              </span>
             </div>
           </div>
         );
@@ -992,24 +1004,63 @@ function Claims({ state, hand, you, room }: { state: GameState; hand: Hand; you:
 
 function HostSheet({ state, room, onClose, openSettings }: { state: GameState; room: Room; onClose: () => void; openSettings: () => void }) {
   const h = state.hand;
+  const strict = state.settings.mode === 'strict';
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <h2>Host</h2>
+        <div className="sheet-head">
+          <h2>Host</h2>
+          <button className="icon-btn" aria-label="Close" onClick={onClose}>
+            ✕
+          </button>
+        </div>
+
+        {room.undo && (
+          <button className="btn undo" onClick={() => confirm(`Undo "${room.undo}"? The game goes back to just before it.`) && room.sendUndo()}>
+            <span className="undo-icon" aria-hidden="true">
+              ↶
+            </span>
+            <span className="undo-text">
+              Undo last action
+              <small>{room.undo}</small>
+            </span>
+          </button>
+        )}
+
+        <div className="field">
+          <span>New players</span>
+          <div className="seg">
+            {[false, true].map((locked) => (
+              <button key={String(locked)} className={!!state.settings.locked === locked ? 'on' : ''} onClick={() => room.send({ type: 'updateSettings', settings: { locked } })}>
+                {locked ? 'Locked' : `Can join with ${state.code}`}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <p className="muted small">
-          New players join with code <b>{state.code}</b>, then appear here for chips.
-        </p>
-        <p className="muted small">
-          Arrows change the seating order{h && state.settings.mode === 'strict' ? '; the new order applies from the next hand' : ''}.
+          Arrows change the seating order{h && strict ? ' from the next hand' : ''}. Tap ⋯ for more on a player.
         </p>
         <ul className="list host-list">
           {state.players.map((p, i) => (
-            <HostRow key={p.id} p={p} index={i} state={state} room={room} />
+            <HostRow key={p.id} p={p} index={i} state={state} room={room} open={open === p.id} toggle={() => setOpen(open === p.id ? null : p.id)} />
           ))}
         </ul>
-        {state.settings.mode === 'strict' && h?.toAct && (
+
+        {strict && h?.toAct && (
           <button className="btn" onClick={() => room.send({ type: 'forceFold' })}>
             Fold {state.players.find((p) => p.id === h.toAct)?.name} (away)
+          </button>
+        )}
+        {strict && (
+          <button
+            className="btn"
+            onClick={() =>
+              confirm(`Double the blinds to ${money(state.settings.smallBlind * 2)}/${money(state.settings.bigBlind * 2)} from the next hand?`) && room.send({ type: 'blindsUp' })
+            }
+          >
+            Blinds up · now {money(state.settings.smallBlind)}/{money(state.settings.bigBlind)}
           </button>
         )}
         <div className="row2">
@@ -1030,19 +1081,27 @@ function HostSheet({ state, room, onClose, openSettings }: { state: GameState; r
   );
 }
 
-function HostRow({ p, index, state, room }: { p: Player; index: number; state: GameState; room: Room }) {
+function HostRow({ p, index, state, room, open, toggle }: { p: Player; index: number; state: GameState; room: Room; open: boolean; toggle: () => void }) {
   const [amt, setAmt] = useState(p.rebuyRequest ?? state.settings.defaultBuyIn);
+  const others = state.players.filter((x) => x.id !== p.id && x.status !== 'out');
+  const [to, setTo] = useState('');
+  const target = others.find((x) => x.id === to) ?? others[0];
   useEffect(() => {
     if (p.rebuyRequest) setAmt(p.rebuyRequest);
   }, [p.rebuyRequest]);
+  const newcomer = p.status === 'waiting' && p.buyIn === 0;
   return (
     <li className={p.rebuyRequest || p.status === 'waiting' ? 'highlight' : ''}>
       <SeatArrows state={state} room={room} index={index} />
       <div className="host-info">
-        <div className="host-name">{p.name}</div>
+        <div className="host-name">
+          {p.name}
+          {p.id === state.hostId && <span className="tag">host</span>}
+        </div>
         <div className="muted small">
           {p.status === 'out' ? 'Cashed out' : p.status === 'waiting' ? 'New player' : money(chipValue(p.chips))} · in {money(p.buyIn)}
           {p.rebuyRequest ? ` · wants ${money(p.rebuyRequest)}` : ''}
+          {p.sittingOut ? ' · sitting out' : ''}
         </div>
       </div>
       <div className="host-ctl">
@@ -1050,19 +1109,66 @@ function HostRow({ p, index, state, room }: { p: Player; index: number; state: G
         <button className="btn small primary" onClick={() => room.send({ type: 'addChips', playerId: p.id, amount: amt })}>
           {p.status === 'waiting' ? 'Seat' : 'Add'}
         </button>
-        {/* Always present so the columns line up; hidden when there is nothing to cash out. */}
-        <button
-          className="icon-btn"
-          aria-label={`Cash out ${p.name}`}
-          title="Cash out"
-          disabled={p.status !== 'active'}
-          style={p.status !== 'active' ? { visibility: 'hidden' } : undefined}
-          onClick={() => confirm(`Cash out ${p.name} with ${money(chipValue(p.chips))}?`) && room.send({ type: 'cashOut', playerId: p.id })}
-        >
-          ⏏
+        <button className="icon-btn more" aria-label={`More for ${p.name}`} aria-expanded={open} onClick={toggle}>
+          ⋯
         </button>
       </div>
+      {open && (
+        <div className="host-more">
+          {p.status === 'active' && (
+            <button className="btn small" onClick={() => confirm(`Cash out ${p.name} with ${money(chipValue(p.chips))}?`) && room.send({ type: 'cashOut', playerId: p.id })}>
+              Cash out
+            </button>
+          )}
+          {p.id !== state.hostId && p.status !== 'waiting' && (
+            <button className="btn small" onClick={() => confirm(`Make ${p.name} the host? You will lose the host controls.`) && room.send({ type: 'setHost', playerId: p.id })}>
+              Make host
+            </button>
+          )}
+          {newcomer && (
+            <button className="btn small danger" onClick={() => room.send({ type: 'kick', playerId: p.id })}>
+              Remove
+            </button>
+          )}
+          {p.status === 'active' && target && (
+            <div className="host-send">
+              <span className="muted small">Fix a mistake: move {money(amt)} of {p.name}'s chips to</span>
+              <select value={target.id} onChange={(e) => setTo(e.target.value)} aria-label="Player to receive the chips">
+                {others.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="btn small"
+                onClick={() => confirm(`Move ${money(amt)} from ${p.name} to ${target.name}?`) && room.send({ type: 'transfer', from: p.id, to: target.id, amount: amt })}
+              >
+                Move chips
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </li>
+  );
+}
+
+/** Edit your own display name. */
+function NameField({ name, onSave }: { name: string; onSave: (name: string) => void }) {
+  const [text, setText] = useState(name);
+  useEffect(() => setText(name), [name]);
+  const changed = text.trim() !== name && text.trim().length > 0;
+  return (
+    <div className="field">
+      <span>Your name</span>
+      <span className="inline-field">
+        <input value={text} maxLength={16} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && changed && onSave(text.trim())} />
+        <button className="btn small primary" disabled={!changed} onClick={() => onSave(text.trim())}>
+          Save
+        </button>
+      </span>
+    </div>
   );
 }
 

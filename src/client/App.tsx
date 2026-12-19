@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Ended } from './Ended';
 import { Lobby } from './Lobby';
 import { Table } from './Table';
+import { useWakeLock } from './device';
 import { saveName, savedName, useRoom } from './useRoom';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -101,6 +102,8 @@ function Home({
 function Room({ code, name, create }: { code: string; name: string; create: boolean }) {
   const room = useRoom(code, name, create);
   const { state, you, status, error, clearError } = room;
+  // Phones would otherwise dim and lock while a player waits for their turn.
+  useWakeLock(state?.phase === 'playing');
 
   useEffect(() => {
     if (!error) return;
@@ -119,6 +122,15 @@ function Room({ code, name, create }: { code: string; name: string; create: bool
       </div>
     );
   else if (!state || !you) body = <div className="screen center muted">Connecting…</div>;
+  else if (!state.players.some((p) => p.id === you))
+    body = (
+      <div className="screen center">
+        <h2>You were removed from this game</h2>
+        <a className="btn" href="/">
+          Back
+        </a>
+      </div>
+    );
   else if (state.phase === 'lobby') body = <Lobby room={room} state={state} you={you} />;
   else if (state.phase === 'playing') body = <Table room={room} state={state} you={you} />;
   else body = <Ended state={state} you={you} />;
@@ -126,6 +138,14 @@ function Room({ code, name, create }: { code: string; name: string; create: bool
   return (
     <>
       {status === 'reconnecting' && <div className="banner">Reconnecting…</div>}
+      {status === 'open' && state && you && state.phase !== 'ended' && state.hostId !== you && !room.online.includes(state.hostId) && (
+        <div className="banner host-away">
+          <span>Host {state.players.find((p) => p.id === state.hostId)?.name} is offline.</span>
+          <button className="btn tiny" onClick={() => room.send({ type: 'claimHost' })}>
+            Take over as host
+          </button>
+        </div>
+      )}
       {error && status !== 'failed' && (
         <div className="toast" onClick={clearError}>
           {error}

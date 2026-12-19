@@ -19,6 +19,11 @@ Live poker chip tracker. Play with real cards; everyone's phone holds their chip
 - Info button with the poker hand rankings and example cards, for new players
 - A soft gold outline pulses around the table when it is your turn
 - Half-folded phones: a tabletop layout (pot on the upright half, chips on the flat half) and a book layout (table left, chips right), switched automatically where the browser reports the fold, or by hand under Sound & display
+- Host tools: undo the last actions, move chips between players to fix a mistake, hand the host role over, lock the game to newcomers, remove unseated newcomers, and raise the blinds (by hand or every N hands)
+- If the host drops offline, any seated player can take over as host
+- Players can rename themselves and sit out; the screen stays awake during a game
+- Chips trade up as well as down, so no stack holds more than 20 of a small chip
+- Short all-ins follow the standard rule: players who already acted may only call or fold
 - Sounds for chips, checks, folds, deals, wins and your turn (mute button in the top bar)
 - All textures and sounds are generated in code, so there are no third-party assets to license
 - Winner claims the pot, others confirm (host can confirm for all)
@@ -57,8 +62,17 @@ Live at https://poker-chip-hands.theonthai.workers.dev/
 npm test
 ```
 
+Unit tests cover the rules. An end-to-end smoke test drives a real browser host plus websocket players; it needs the dev server running and [Playwright](https://playwright.dev) installed:
+
+```bash
+npm run e2e
+```
+
+GitHub Actions runs the typecheck, unit tests and build on every pull request.
+
 ## Layout
 
 - `src/shared/` – chip maths and game rules (pure, unit-tested)
 - `src/server/` – Worker + one Durable Object per room (WebSockets)
 - `src/client/` – React app (`scene.ts` is the three.js chip scene)
+- `e2e/` – end-to-end smoke test
