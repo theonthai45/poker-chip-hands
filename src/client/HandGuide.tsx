@@ -1,3 +1,5 @@
+import { Sheet } from './Sheet';
+
 /** Poker hand rankings, strongest first, for players who are new to the game. */
 
 type Card = [rank: string, suit: '♠' | '♥' | '♦' | '♣'];
@@ -36,41 +38,33 @@ function MiniCard({ card, dim }: { card: Card; dim: boolean }) {
 
 export function HandGuide({ onClose }: { onClose: () => void }) {
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Poker hand rankings">
-        <div className="sheet-head">
-          <h2>Poker hands</h2>
-          <button className="icon-btn" aria-label="Close" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-        <p className="muted small">Strongest at the top. Each hand beats every hand below it.</p>
-        <ol className="hands">
-          {HANDS.map((h, i) => (
-            <li key={h.name}>
-              <span className="hand-no">{i + 1}</span>
-              <div className="hand-body">
-                <div className="hand-name">{h.name}</div>
-                <div className="hand-cards" aria-hidden="true">
-                  {h.cards.map((c, k) => (
-                    <MiniCard key={k} card={c} dim={k >= h.made} />
-                  ))}
-                </div>
-                <div className="muted small">{h.what}</div>
+    <Sheet title="Poker hands" onClose={onClose}>
+      <p className="muted small">Strongest at the top. Each hand beats every hand below it.</p>
+      <ol className="hands">
+        {HANDS.map((h, i) => (
+          <li key={h.name}>
+            <span className="hand-no">{i + 1}</span>
+            <div className="hand-body">
+              <div className="hand-name">{h.name}</div>
+              <div className="hand-cards" aria-hidden="true">
+                {h.cards.map((c, k) => (
+                  <MiniCard key={k} card={c} dim={k >= h.made} />
+                ))}
               </div>
-            </li>
-          ))}
-        </ol>
-        <h3>Good to know</h3>
-        <ul className="tips">
-          <li>You make the best five-card hand from your two cards and the five on the table.</li>
-          <li>Faded cards in the examples are spares (kickers). They only matter to break a tie.</li>
-          <li>Same type of hand? The higher cards win: a pair of kings beats a pair of tens.</li>
-          <li>An ace can be high (A-K-Q-J-10) or low (5-4-3-2-A) in a straight.</li>
-          <li>Exactly equal hands split the pot. Suits are never ranked against each other.</li>
-        </ul>
-      </div>
-    </div>
+              <div className="muted small">{h.what}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <h3>Good to know</h3>
+      <ul className="tips">
+        <li>You make the best five-card hand from your two cards and the five on the table.</li>
+        <li>Faded cards in the examples are spares (kickers). They only matter to break a tie.</li>
+        <li>Same type of hand? The higher cards win: a pair of kings beats a pair of tens.</li>
+        <li>An ace can be high (A-K-Q-J-10) or low (5-4-3-2-A) in a straight.</li>
+        <li>Exactly equal hands split the pot. Suits are never ranked against each other.</li>
+      </ul>
+    </Sheet>
   );
 }
 
